@@ -35,7 +35,10 @@ clean:
 	predictions.csv \
 	xgb_predictions.csv \
 	lasso_predictions.csv \
-	ridge_predictions.csv
+	ridge_predictions.csv \
+	model_performance_comparison.png \
+	model_predictive_performance.png \
+	report.pdf
 
 pbp_raw.csv: data_download.R
 	Rscript data_download.R

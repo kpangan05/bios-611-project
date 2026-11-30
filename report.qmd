@@ -114,14 +114,13 @@ $$EPA_i = β_0+β_1Down_i+β_2Distance_i+β_3YardsToGoal_i+β_4ScoreDiff_i+β_5R
 
 : Estimated Coefficients for the Multiple Linear Regression Model. All explanatory variables were statistically significant at the 0.001 level.
 
-
-Distance had a negative coefficient of -0.0191, indicating that each additional yard required for a first down was associated with an estimated 0.019 decrease in EPA, holding the other predictors constant. The score differential coefficient was positive, suggesting that plays occurring under larger positive score differentials were associated with higher EPA in the fitted model. The rushing coefficient was negative, indicating that rushing plays had slightly lower predicted EPA than passing plays after accounting for the included situational variables. However, the model's explanatory power was very limited. The model produced an R-squared of 0.0057, meaning that it explained approximately 0.57% of the variation in EPA. Although the model identified statistically significant relationships, it explained very little of the overall variation in EPA. The large sample size makes it possible for relatively small associations to become statistically significant.
+Distance had a negative coefficient of -0.0191, indicating that each additional yard required for a first down was associated with an estimated 0.019 decrease in EPA, holding the other predictors constant. The score differential coefficient was positive, suggesting that plays occurring under larger positive score differentials were associated with higher EPA in the fitted model. The rushing coefficient was negative, indicating that rushing plays had slightly lower predicted EPA than passing plays after accounting for the included situational variables. However, the model's explanatory power was very limited. The model produced an $R^2$ of 0.0057, meaning that it explained approximately 0.57% of the variation in EPA. Although the model identified statistically significant relationships, it explained very little of the overall variation in EPA. The large sample size makes it possible for relatively small associations to become statistically significant.
 
 ##### Interaction Model
 
 Because the exploratory analysis suggested that rushing and passing effectiveness differed across downs, an interaction regression model was developed. The model added interactions between play type and down, distance, and field position to the original multiple regression model.
 
-The statistically significant coefficients with probability $p <0.001$ involved the interaction between rushing and down, as rushing-by-third-down interaction coefficient was 0.1798, while the rushing-by-fourth-down interaction coefficient was 0.6746. These indicate that the relationship between rushing and EPA becomes more favorable on third and fourth downs relative to the corresponding passing relationships, after accounting for the other model variables. Compared with the initial linear regression model, the interaction model improved predictive performance. The increase in R-squared from 0.0057 to 0.0098 suggests that incorporating interactions provides additional explanatory information, but the overall explanatory power remains relatively low.
+The statistically significant coefficients with probability $p <0.001$ involved the interaction between rushing and down, as rushing-by-third-down interaction coefficient was 0.1798, while the rushing-by-fourth-down interaction coefficient was 0.6746. These indicate that the relationship between rushing and EPA becomes more favorable on third and fourth downs relative to the corresponding passing relationships, after accounting for the other model variables. Compared with the initial linear regression model, the interaction model improved predictive performance. The increase in $R^2$ from 0.0057 to 0.0098 suggests that incorporating interactions provides additional explanatory information, but the overall explanatory power remains relatively low.
 
 ##### Logistic Regression
 
@@ -184,7 +183,7 @@ XGBoost was implemented as another tree-based ensemble approach. Unlike conventi
 | Down               |   0.1650 |
 | Play Type          |   0.0886 |
 
-Yards to goal was the most influential predictor, followed by score differential, distance, and down. Play type again had the lowest importance. The results suggest that field position and game context are particularly important for predicting EPA. However, the relatively low R-squared indicates that substantial variation in play outcomes remains unexplained, even with a more flexible machine learning approach.
+Yards to goal was the most influential predictor, followed by score differential, distance, and down. Play type again had the lowest importance. The results suggest that field position and game context are particularly important for predicting EPA. However, the relatively low $R^2$ indicates that substantial variation in play outcomes remains unexplained, even with a more flexible machine learning approach.
 
 ##### LASSO and Ridge Regression
 
@@ -192,7 +191,7 @@ LASSO and Ridge regression were implemented to evaluate whether regularization c
 
 #### Model Comparison
 
-| **Model**              |   **RMSE** |    **MAE** | **R-squared** |
+| **Model**              |   **RMSE** |    **MAE** | **$R^2$** |
 |------------------------|-----------:|-----------:|--------------:|
 | Linear Regression      |     1.5276 |     1.0734 |        0.0057 |
 | Interaction Regression |     1.5244 |     1.0668 |        0.0098 |
@@ -210,7 +209,7 @@ The final stage of the analysis compared the predictive performance of all seven
 
 ![](model_performance_comparison.png){width="50%" fig-align="center"}
 
-XGBoost was the best-performing model based on all three evaluation metrics, as it achieved the lowest RMSE and MAE and the highest R-squared. The model's $R^2$ of 0.0276 indicates that it explained approximately 2.76% of the variation in EPA on the 2025 test data. Although this represents the strongest result among the models tested, it also demonstrates that predicting individual-play EPA is challenging using only the available situational variables.
+XGBoost was the best-performing model based on all three evaluation metrics, as it achieved the lowest RMSE and MAE and the highest $R^2$. The model's $R^2$ of 0.0276 indicates that it explained approximately 2.76% of the variation in EPA on the 2025 test data. Although this represents the strongest result among the models tested, it also demonstrates that predicting individual-play EPA is challenging using only the available situational variables.
 
 The relatively modest improvement from linear regression to XGBoost suggests that nonlinear relationships and interactions provide additional predictive information. Importantly, these results should not be interpreted as evidence that XGBoost fully captures the underlying factors influencing EPA. Additional variables, such as offensive and defensive team strength, quarterback performance, personnel, defensive alignment, and game context, could potentially improve predictive performance.
 
