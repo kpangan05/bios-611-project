@@ -1,0 +1,1074 @@
+---
+title: "611project"
+format: html
+---
+
+```{r}
+# ============================================================
+# CFB PLAY-BY-PLAY EPA ANALYSIS (2021–2025)
+# Research question:
+# How do down, distance, and field position affect EPA for
+# rushing versus passing plays in college football?
+# ============================================================
+
+# 1. Install and load packages
+install.packages(c("cfbfastR", "dplyr", "ggplot2", "readr"))
+
+library(cfbfastR)
+library(tidyverse)
+
+library(randomForest)
+library(tidyverse)
+library(ranger)
+library(mgcv)
+
+# 2. Download play-by-play data
+seasons <- 2021:2025
+
+pbp_raw <- cfbfastR::load_cfb_pbp(seasons = seasons)
+
+# Inspect dataset and column names
+dim(pbp_raw)
+names(pbp_raw)
+glimpse(pbp_raw)
+
+# 3. Check that required variables exist
+needed_vars <- c(
+  "year", "week", "game_id", "down", "distance",
+  "yards_to_goal", "rush", "pass", "yards_gained",
+  "EPA", "pos_team_score", "def_pos_team_score"
+)
+
+missing_vars <- setdiff(needed_vars, names(pbp_raw))
+print(missing_vars)
+
+# 4. Create the analysis dataset
+# Assumes rush/pass are mutually exclusive indicators
+# coded as 1, and the defensive score column is
+# named def_pos_team_score.
+
+pbp_analysis <- pbp_raw %>%
+  mutate(
+    play_type_binary = case_when(
+      rush == 1 & pass != 1 ~ "Rush",
+      pass == 1 & rush != 1 ~ "Pass",
+      TRUE ~ NA_character_
+    ),
+    score_diff = pos_team_score - def_pos_team_score
+  ) %>%
+  filter(
+    !is.na(EPA),
+    !is.na(play_type_binary),
+    !is.na(down),
+    down %in% 1:4,
+    !is.na(distance),
+    !is.na(yards_to_goal)
+  ) %>%
+  select(
+    any_of(c(
+      "year", "week", "game_id", "id_play", "pos_team",
+      "down", "distance", "yards_to_goal",
+      "play_type_binary", "yards_gained", "EPA",
+      "score_diff", "period", "clock_minutes",
+      "clock_seconds"
+    ))
+  )
+```
+
+
+```{r}
+# 5. Check sample size, coverage, and missingness
+cat("Total analyzed plays:", nrow(pbp_analysis), "\n")
+
+pbp_analysis %>% count(year)
+pbp_analysis %>% count(play_type_binary)
+
+pbp_analysis %>%
+  summarise(
+    missing_EPA = sum(is.na(EPA)),
+    missing_yards = sum(is.na(yards_gained)),
+    missing_field_position = sum(is.na(yards_to_goal))
+  )
+
+# 6. Descriptive statistics by play type
+epa_summary <- pbp_analysis %>%
+  group_by(play_type_binary) %>%
+  summarise(
+    plays = n(),
+    mean_EPA = mean(EPA, na.rm = TRUE),
+    median_EPA = median(EPA, na.rm = TRUE),
+    sd_EPA = sd(EPA, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+print(epa_summary)
+
+# 7. Visualize EPA distributions
+ggplot(
+  pbp_analysis,
+  aes(x = EPA, fill = play_type_binary)
+) +
+  geom_density(alpha = 0.4) +
+  coord_cartesian(xlim = c(-10, 10)) +
+  labs(
+    title = "EPA Distributions: Passing vs. Rushing",
+    x = "Expected Points Added (EPA)",
+    y = "Density",
+    fill = "Play Type"
+  ) +
+  theme_minimal()
+
+# 8. Compare average EPA by down and play type
+epa_by_down <- pbp_analysis %>%
+  group_by(down, play_type_binary) %>%
+  summarise(
+    plays = n(),
+    mean_EPA = mean(EPA, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+print(epa_by_down)
+
+ggplot(
+  epa_by_down,
+  aes(
+    x = factor(down),
+    y = mean_EPA,
+    color = play_type_binary,
+    group = play_type_binary
+  )
+) +
+  geom_line() +
+  geom_point() +
+  labs(
+    title = "Mean EPA by Down and Play Type",
+    x = "Down",
+    y = "Mean EPA",
+    color = "Play Type"
+  ) +
+  theme_minimal()
+
+# 9. Examine EPA by field position
+ggplot(
+  pbp_analysis,
+  aes(
+    x = yards_to_goal,
+    y = EPA,
+    color = play_type_binary
+  )
+) +
+  geom_smooth(method = "loess", se = TRUE) +
+  coord_cartesian(ylim = c(-5, 5)) +
+  labs(
+    title = "EPA by Field Position",
+    x = "Yards to Opponent's Goal Line",
+    y = "EPA",
+    color = "Play Type"
+  ) +
+  theme_minimal()
+
+# 10. Examine EPA by distance to first down
+ggplot(
+  pbp_analysis,
+  aes(
+    x = distance,
+    y = EPA,
+    color = play_type_binary
+  )
+) +
+  geom_smooth(method = "loess", se = TRUE) +
+  coord_cartesian(xlim = c(0, 20), ylim = c(-5, 5)) +
+  labs(
+    title = "EPA by Distance to First Down",
+    x = "Yards to First Down",
+    y = "EPA",
+    color = "Play Type"
+  ) +
+  theme_minimal()
+```
+
+
+```{r}
+# 11. Regression model with interactions
+# Tests whether the passing-versus-rushing EPA difference
+# varies with down, distance, and field position.
+# EPA is the outcome; yards gained is not included as a control.
+
+model <- lm(
+  EPA ~ play_type_binary *
+    (
+      factor(down) +
+      splines::ns(distance, df = 4) +
+      splines::ns(yards_to_goal, df = 4)
+    ) +
+    factor(year) +
+    score_diff,
+  data = pbp_analysis
+)
+
+summary(model)
+
+# 12. Save results and cleaned data
+# write_csv(pbp_raw, "cfb_pbp_raw_2017_2025")
+# write_csv(pbp_analysis, "cfb_pbp_analysis_2017_2025.csv")
+# write_csv(epa_summary, "cfb_epa_summary.csv")
+# write_csv(epa_by_down, "cfb_epa_by_down.csv")
+# saveRDS(pbp_analysis, "cfb_pbp_analysis_2017_2025.rds")
+```
+
+```{r}
+pbp_analysis <- readRDS("~/bios-611-project/cfb_pbp_analysis_2017_2025.rds")
+
+set.seed(611)
+
+pbp_analysis <- pbp_analysis %>% dplyr::filter(year >= 2021 & year <= 2025)
+
+# Prepare data
+ml_data <- pbp_analysis %>%
+  select(
+    EPA,
+    down,
+    distance,
+    yards_to_goal,
+    score_diff,
+    play_type_binary,
+    year
+  ) %>%
+  drop_na() %>%
+  mutate(
+    play_type_binary = as.factor(play_type_binary),
+    year = as.factor(year)
+  )
+
+# Split into training and testing data by season
+train_data <- ml_data %>%
+  filter(as.integer(as.character(year)) <= 2024)
+
+test_data <- ml_data %>%
+  filter(as.integer(as.character(year)) >= 2025)
+```
+
+```{r}
+lm_model <- lm(
+  EPA ~
+    down +
+    distance +
+    yards_to_goal +
+    score_diff +
+    play_type_binary,
+  data = train_data
+)
+
+summary(lm_model)
+
+# Predictions
+lm_predictions <- predict(
+  lm_model,
+  newdata = test_data
+)
+
+# Performance metrics
+lm_rmse <- sqrt(
+  mean((test_data$EPA - lm_predictions)^2)
+)
+
+lm_mae <- mean(
+  abs(test_data$EPA - lm_predictions)
+)
+
+lm_r2 <- 1 -
+  sum((test_data$EPA - lm_predictions)^2) /
+  sum((test_data$EPA - mean(test_data$EPA))^2)
+
+cat("Linear Regression RMSE:", lm_rmse, "\n")
+cat("Linear Regression MAE:", lm_mae, "\n")
+cat("Linear Regression R-squared:", lm_r2, "\n")
+```
+
+```{r}
+interaction_model <- lm(
+  EPA ~
+    play_type_binary * factor(down) +
+    play_type_binary * distance +
+    play_type_binary * yards_to_goal +
+    score_diff,
+  data = train_data
+)
+
+summary(interaction_model)
+
+interaction_predictions <- predict(
+  interaction_model,
+  newdata = test_data
+)
+
+interaction_rmse <- sqrt(
+  mean(
+    (test_data$EPA - interaction_predictions)^2
+  )
+)
+
+interaction_mae <- mean(
+  abs(test_data$EPA - interaction_predictions)
+)
+
+interaction_r2 <- 1 -
+  sum(
+    (test_data$EPA - interaction_predictions)^2
+  ) /
+  sum(
+    (test_data$EPA - mean(test_data$EPA))^2
+  )
+
+cat("Interaction RMSE:", interaction_rmse, "\n")
+cat("Interaction MAE:", interaction_mae, "\n")
+cat("Interaction R-squared:", interaction_r2, "\n")
+```
+
+```{r}
+gam_model <- mgcv::gam(
+  EPA ~
+    play_type_binary * factor(down) +
+    score_diff +
+    s(distance, k = 10) +
+    s(yards_to_goal, k = 10),
+  data = train_data,
+  method = "REML"
+)
+
+summary(gam_model)
+
+gam_predictions <- predict(
+  gam_model,
+  newdata = test_data
+)
+
+gam_rmse <- sqrt(
+  mean((test_data$EPA - gam_predictions)^2
+  )
+)
+
+gam_mae <- mean(
+  abs(test_data$EPA - gam_predictions)
+)
+
+gam_r2 <- 1 -
+  sum((test_data$EPA - gam_predictions)^2) /
+  sum((test_data$EPA - mean(test_data$EPA))^2)
+
+cat("GAM RMSE:", gam_rmse, "\n")
+cat("GAM MAE:", gam_mae, "\n")
+cat("GAM R-squared:", gam_r2, "\n")
+
+# Visualize smooth terms
+plot(
+  gam_model,
+  pages = 1,
+  shade = TRUE,
+  shade.col = "lightblue",
+  seWithMean = TRUE
+)
+```
+
+```{r}
+# Train Random Forest
+set.seed(123)
+
+rf_model <- ranger(
+  EPA ~ . - year,
+  data = train_data,
+  num.trees = 500,
+  importance = "permutation",
+  num.threads = parallel::detectCores() - 1
+)
+
+predictions <- predict(rf_model, data = test_data)$predictions
+
+rmse <- sqrt(mean((test_data$EPA - predictions)^2))
+mae <- mean(abs(test_data$EPA - predictions))
+
+r2 <- 1 - sum((test_data$EPA - predictions)^2) /
+  sum((test_data$EPA - mean(test_data$EPA))^2)
+
+print(rmse)
+print(mae)
+print(r2)
+
+importance <- sort(
+  rf_model$variable.importance,
+  decreasing = TRUE
+)
+
+importance
+
+# Variable importance
+importance_df <- data.frame(
+  Variable = names(rf_model$variable.importance),
+  Importance = rf_model$variable.importance
+) %>%
+  arrange(desc(Importance))
+
+ggplot(importance_df, aes(
+  x = reorder(Variable, Importance),
+  y = Importance
+)) +
+  geom_col(fill = "steelblue") +
+  coord_flip() +
+  labs(
+    title = "Random Forest Variable Importance",
+    subtitle = "Predicting CFB Expected Points Added (EPA)",
+    x = "Predictor",
+    y = "Permutation Importance"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    axis.text.y = element_text(size = 10)
+  )
+```
+
+
+```{r}
+library(xgboost)
+
+# 1. Prepare predictor matrices
+x_train <- model.matrix(
+  EPA ~ down + distance + yards_to_goal +
+    score_diff + play_type_binary,
+  data = train_data
+)[, -1]
+
+x_test <- model.matrix(
+  EPA ~ down + distance + yards_to_goal +
+    score_diff + play_type_binary,
+  data = test_data
+)[, -1]
+
+y_train <- train_data$EPA
+y_test <- test_data$EPA
+
+# 2. Create XGBoost matrices
+dtrain <- xgb.DMatrix(
+  data = x_train,
+  label = y_train
+)
+
+dtest <- xgb.DMatrix(
+  data = x_test,
+  label = y_test
+)
+
+# 3. Fit initial XGBoost model
+xgb_params <- list(
+  objective = "reg:squarederror",
+  eval_metric = "rmse",
+  eta = 0.05,
+  max_depth = 5,
+  subsample = 0.8,
+  colsample_bytree = 0.8,
+  min_child_weight = 5
+)
+
+xgb_model <- xgb.train(
+  params = xgb_params,
+  data = dtrain,
+  nrounds = 250,
+  verbose = 0
+)
+
+# 4. Generate predictions
+xgb_predictions <- predict(
+  xgb_model,
+  dtest
+)
+
+# 5. Evaluate model performance
+xgb_rmse <- sqrt(
+  mean((y_test - xgb_predictions)^2)
+)
+
+xgb_mae <- mean(
+  abs(y_test - xgb_predictions)
+)
+
+xgb_r2 <- 1 -
+  sum((y_test - xgb_predictions)^2) /
+  sum((y_test - mean(y_test))^2)
+
+cat("\nXGBoost Regression Results\n")
+cat("--------------------------\n")
+cat("RMSE:", xgb_rmse, "\n")
+cat("MAE:", xgb_mae, "\n")
+cat("R-squared:", xgb_r2, "\n")
+
+# 6. Hyperparameter tuning
+# Preliminary comparison using the 2025 test set.
+# For final inference, tune within training data only.
+
+parameter_grid <- expand.grid(
+  max_depth = c(2, 4, 6),
+  eta = c(0.01, 0.05, 0.1),
+  min_child_weight = c(1, 5)
+)
+
+xgb_results <- data.frame()
+
+for (i in 1:nrow(parameter_grid)) {
+
+  params <- list(
+    objective = "reg:squarederror",
+    eval_metric = "rmse",
+    max_depth = parameter_grid$max_depth[i],
+    eta = parameter_grid$eta[i],
+    min_child_weight = parameter_grid$min_child_weight[i],
+    subsample = 0.8,
+    colsample_bytree = 0.8
+  )
+
+  model <- xgb.train(
+    params = params,
+    data = dtrain,
+    nrounds = 250,
+    verbose = 0
+  )
+
+  predictions <- predict(model, dtest)
+
+  rmse <- sqrt(
+    mean((y_test - predictions)^2)
+  )
+
+  xgb_results <- rbind(
+    xgb_results,
+    data.frame(
+      max_depth = params$max_depth,
+      eta = params$eta,
+      min_child_weight = params$min_child_weight,
+      RMSE = rmse
+    )
+  )
+}
+
+cat("\nHyperparameter Results:\n")
+
+print(
+  xgb_results %>%
+    arrange(RMSE)
+)
+
+# 7. Variable importance
+xgb_importance <- xgb.importance(
+  model = xgb_model
+)
+
+print(xgb_importance)
+
+xgb.plot.importance(
+  importance_matrix = xgb_importance,
+  main = "XGBoost Variable Importance"
+)
+
+# 8. Observed versus predicted EPA
+prediction_data <- data.frame(
+  Observed = y_test,
+  Predicted = xgb_predictions
+)
+
+ggplot(
+  prediction_data,
+  aes(x = Observed, y = Predicted)
+) +
+  geom_point(alpha = 0.15) +
+  geom_abline(
+    slope = 1,
+    intercept = 0,
+    color = "red",
+    linetype = "dashed"
+  ) +
+  labs(
+    title = "XGBoost: Observed vs. Predicted EPA",
+    x = "Observed EPA",
+    y = "Predicted EPA"
+  ) +
+  theme_minimal()
+
+# 9. Residual diagnostics
+prediction_data <- prediction_data %>%
+  mutate(
+    Residual = Observed - Predicted
+  )
+
+ggplot(
+  prediction_data,
+  aes(x = Predicted, y = Residual)
+) +
+  geom_point(alpha = 0.15) +
+  geom_hline(
+    yintercept = 0,
+    color = "red",
+    linetype = "dashed"
+  ) +
+  labs(
+    title = "XGBoost Residual Diagnostics",
+    x = "Predicted EPA",
+    y = "Residual"
+  ) +
+  theme_minimal()
+```
+
+```{r}
+library(glmnet)
+
+# # 1. Prepare predictor matrices
+# x_train <- model.matrix(
+#   EPA ~ down + distance + yards_to_goal +
+#     score_diff + play_type_binary,
+#   data = train_data
+# )[, -1]
+# 
+# x_test <- model.matrix(
+#   EPA ~ down + distance + yards_to_goal +
+#     score_diff + play_type_binary,
+#   data = test_data
+# )[, -1]
+# 
+# y_train <- train_data$EPA
+# y_test <- test_data$EPA
+
+# 2. Cross-validation for LASSO
+# alpha = 1 specifies LASSO regression
+
+lasso_model <- cv.glmnet(
+  x = x_train,
+  y = y_train,
+  alpha = 1,
+  family = "gaussian",
+  nfolds = 5,
+  type.measure = "mse",
+  standardize = TRUE
+)
+
+# 3. Examine optimal lambda values
+cat("Lambda minimum:", lasso_model$lambda.min, "\n")
+cat("Lambda 1SE:", lasso_model$lambda.1se, "\n")
+
+# 4. Visualize cross-validation results
+plot(
+  lasso_model,
+  main = "LASSO Cross-Validation"
+)
+
+# 5. Generate predictions using optimal lambda
+lasso_predictions <- as.numeric(
+  predict(
+    lasso_model,
+    newx = x_test,
+    s = "lambda.min"
+  )
+)
+
+# 6. Evaluate model performance
+lasso_rmse <- sqrt(
+  mean((y_test - lasso_predictions)^2)
+)
+
+lasso_mae <- mean(
+  abs(y_test - lasso_predictions)
+)
+
+lasso_r2 <- 1 -
+  sum((y_test - lasso_predictions)^2) /
+  sum((y_test - mean(y_test))^2)
+
+cat("\nLASSO Regression Results\n")
+cat("------------------------\n")
+cat("RMSE:", lasso_rmse, "\n")
+cat("MAE:", lasso_mae, "\n")
+cat("R-squared:", lasso_r2, "\n")
+
+# 7. Examine LASSO coefficients
+lasso_coefficients <- as.matrix(
+  coef(lasso_model, s = "lambda.min")
+)
+
+lasso_coef_df <- data.frame(
+  Variable = rownames(lasso_coefficients),
+  Coefficient = as.numeric(lasso_coefficients)
+) %>%
+  filter(Variable != "(Intercept)") %>%
+  arrange(desc(abs(Coefficient)))
+
+print(lasso_coef_df)
+
+# 8. Identify variables selected by LASSO
+selected_variables <- lasso_coef_df %>%
+  filter(Coefficient != 0)
+
+cat("\nSelected Variables:\n")
+print(selected_variables)
+
+# 9. Visualize coefficients
+ggplot(
+  lasso_coef_df,
+  aes(
+    x = reorder(Variable, Coefficient),
+    y = Coefficient,
+    fill = Coefficient > 0
+  )
+) +
+  geom_col() +
+  coord_flip() +
+  scale_fill_manual(
+    values = c("TRUE" = "steelblue",
+               "FALSE" = "indianred")
+  ) +
+  labs(
+    title = "LASSO Regression Coefficients",
+    subtitle = "Predicting College Football EPA",
+    x = "Predictor",
+    y = "Coefficient",
+    fill = "Positive Effect"
+  ) +
+  theme_minimal()
+
+# 10. Plot observed versus predicted EPA
+lasso_plot_data <- data.frame(
+  Observed = y_test,
+  Predicted = lasso_predictions
+)
+
+ggplot(
+  lasso_plot_data,
+  aes(x = Observed, y = Predicted)
+) +
+  geom_point(alpha = 0.15) +
+  geom_abline(
+    slope = 1,
+    intercept = 0,
+    color = "red",
+    linetype = "dashed"
+  ) +
+  labs(
+    title = "LASSO: Observed vs. Predicted EPA",
+    x = "Observed EPA",
+    y = "Predicted EPA"
+  ) +
+  theme_minimal()
+
+# 11. Residual diagnostics
+lasso_plot_data <- lasso_plot_data %>%
+  mutate(
+    Residual = Observed - Predicted
+  )
+
+ggplot(
+  lasso_plot_data,
+  aes(x = Predicted, y = Residual)
+) +
+  geom_point(alpha = 0.15) +
+  geom_hline(
+    yintercept = 0,
+    color = "red",
+    linetype = "dashed"
+  ) +
+  labs(
+    title = "LASSO Residual Diagnostics",
+    x = "Predicted EPA",
+    y = "Residual"
+  ) +
+  theme_minimal()
+```
+
+```{r}
+# Prepare predictors
+# x_train <- model.matrix(
+#   EPA ~ down + distance + yards_to_goal +
+#     score_diff + play_type_binary,
+#   data = train_data
+# )[, -1]
+# 
+# x_test <- model.matrix(
+#   EPA ~ down + distance + yards_to_goal +
+#     score_diff + play_type_binary,
+#   data = test_data
+# )[, -1]
+# 
+# y_train <- train_data$EPA
+# y_test <- test_data$EPA
+
+# Ridge regression: alpha = 0
+ridge_model <- cv.glmnet(
+  x = x_train,
+  y = y_train,
+  alpha = 0,
+  family = "gaussian",
+  nfolds = 5,
+  type.measure = "mse",
+  standardize = TRUE
+)
+
+# Optimal lambda
+cat("Optimal Lambda:", ridge_model$lambda.min, "\n")
+
+# Predictions
+ridge_predictions <- as.numeric(
+  predict(
+    ridge_model,
+    newx = x_test,
+    s = "lambda.min"
+  )
+)
+
+# Performance metrics
+ridge_rmse <- sqrt(
+  mean((y_test - ridge_predictions)^2)
+)
+
+ridge_mae <- mean(
+  abs(y_test - ridge_predictions)
+)
+
+ridge_r2 <- 1 -
+  sum((y_test - ridge_predictions)^2) /
+  sum((y_test - mean(y_test))^2)
+
+cat("\nRidge Regression Results\n")
+cat("------------------------\n")
+cat("RMSE:", ridge_rmse, "\n")
+cat("MAE:", ridge_mae, "\n")
+cat("R-squared:", ridge_r2, "\n")
+
+# Coefficients
+ridge_coef <- as.matrix(
+  coef(ridge_model, s = "lambda.min")
+)
+
+ridge_coef_df <- data.frame(
+  Variable = rownames(ridge_coef),
+  Coefficient = as.numeric(ridge_coef)
+)
+
+print(ridge_coef_df)
+
+# Cross-validation plot
+plot(
+  ridge_model,
+  main = "Ridge Regression Cross-Validation"
+)
+```
+
+```{r}
+library(caret)
+library(pROC)
+
+# 1. binary outcome
+train_class <- train_data %>%
+  mutate(
+    high_EPA = factor(
+      ifelse(EPA > 1, "Yes", "No"),
+      levels = c("No", "Yes")
+    )
+  )
+
+test_class <- test_data %>%
+  mutate(
+    high_EPA = factor(
+      ifelse(EPA > 1, "Yes", "No"),
+      levels = c("No", "Yes")
+    )
+  )
+
+# 2. Fit logistic regression
+logistic_model <- glm(
+  high_EPA ~
+    play_type_binary +
+    factor(down) +
+    distance +
+    yards_to_goal +
+    score_diff,
+  data = train_class,
+  family = binomial
+)
+
+summary(logistic_model)
+
+# 3. Calculate odds ratios
+odds_ratios <- exp(
+  coef(logistic_model)
+)
+
+print(odds_ratios)
+
+# 4. Predict probabilities
+logistic_prob <- predict(
+  logistic_model,
+  newdata = test_class,
+  type = "response"
+)
+
+# 5. Classify using 0.50 threshold
+logistic_predictions <- factor(
+  ifelse(logistic_prob >= 0.50, "Yes", "No"),
+  levels = c("No", "Yes")
+)
+
+# 6. Confusion matrix
+confusion <- confusionMatrix(
+  logistic_predictions,
+  test_class$high_EPA,
+  positive = "Yes"
+)
+
+print(confusion)
+
+# 7. ROC curve and AUC
+roc_model <- roc(
+  response = test_class$high_EPA,
+  predictor = logistic_prob,
+  levels = c("No", "Yes"),
+  direction = "<",
+  quiet = TRUE
+)
+
+cat("Logistic Regression AUC:",
+    as.numeric(auc(roc_model)), "\n")
+
+plot(
+  roc_model,
+  col = "steelblue",
+  lwd = 2,
+  main = "ROC Curve: High-EPA Classification"
+)
+
+abline(
+  a = 0,
+  b = 1,
+  lty = 2,
+  col = "red"
+)
+
+# 8. Examine predicted probability distribution
+ggplot(
+  data.frame(
+    Probability = logistic_prob,
+    Actual = test_class$high_EPA
+  ),
+  aes(
+    x = Probability,
+    fill = Actual
+  )
+) +
+  geom_density(alpha = 0.4) +
+  labs(
+    title = "Predicted Probability of High-EPA Plays",
+    x = "Predicted Probability",
+    y = "Density",
+    fill = "Actual Outcome"
+  ) +
+  theme_minimal()
+```
+
+```{r}
+metrics <- function(actual, predicted) {
+
+  data.frame(
+    RMSE = sqrt(mean((actual - predicted)^2)),
+    MAE = mean(abs(actual - predicted)),
+    R_squared = 1 -
+      sum((actual - predicted)^2) /
+      sum((actual - mean(actual))^2)
+  )
+
+}
+
+lm_metrics <- metrics(
+  test_data$EPA,
+  lm_predictions
+)
+
+interaction_metrics <- metrics(
+  test_data$EPA,
+  interaction_predictions
+)
+
+gam_metrics <- metrics(
+  test_data$EPA,
+  gam_predictions
+)
+
+rf_metrics <- metrics(
+  test_data$EPA,
+  predictions
+)
+
+xgb_metrics <- metrics(
+  y_test,
+  xgb_predictions
+)
+
+lasso_metrics <- metrics(
+  y_test,
+  lasso_predictions
+)
+
+ridge_metrics <- metrics(
+  y_test,
+  ridge_predictions
+)
+
+model_comparison <- bind_rows(
+  Linear_Regression = lm_metrics,
+  Interaction_Regression = interaction_metrics,
+  GAM = gam_metrics,
+  Random_Forest = rf_metrics,
+  XGBoost = xgb_metrics,
+  LASSO = lasso_metrics,
+  Ridge = ridge_metrics,
+  .id = "Model"
+)
+
+print(model_comparison)
+```
+
+```{r}
+ggplot(
+  model_comparison,
+  aes(
+    x = reorder(Model, RMSE),
+    y = RMSE,
+    fill = Model
+  )
+) +
+  geom_col() +
+  coord_flip() +
+  labs(
+    title = "Model Performance Comparison",
+    subtitle = "Root Mean Squared Error (2025 Test Set)",
+    x = "Model",
+    y = "RMSE"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+ggsave("model_performance_comparison.png")
+
+ggplot(
+  model_comparison,
+  aes(
+    x = reorder(Model, R_squared),
+    y = R_squared,
+    fill = Model
+  )
+) +
+  geom_col() +
+  coord_flip() +
+  labs(
+    title = "Model Predictive Performance",
+    subtitle = "R-squared on 2025 Test Set",
+    x = "Model",
+    y = expression(R^2)
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+ggsave("model_predictive_performance.png")
+```
+

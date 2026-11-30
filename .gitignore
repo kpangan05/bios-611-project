@@ -1,0 +1,15 @@
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+
+# Large datasets
+pbp_raw.csv
+cfb_pbp_raw_2017_2025
+cfb_pbp_analysis_2017_2025.csv
+pbp_analysis.csv
+
+# Temporary files
+.RDataTmp
+.RData
+.Rhistory

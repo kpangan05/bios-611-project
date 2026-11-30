@@ -1,0 +1,32 @@
+
+Call:
+lm(formula = EPA ~ play_type_binary * factor(down) + play_type_binary * 
+    distance + play_type_binary * yards_to_goal + score_diff, 
+    data = train_data)
+
+Residuals:
+     Min       1Q   Median       3Q      Max 
+-13.3858  -0.7834  -0.2188   0.7041  10.5805 
+
+Coefficients:
+                                     Estimate Std. Error t value Pr(>|t|)    
+(Intercept)                         0.0335941  0.0130188   2.580  0.00987 ** 
+play_type_binaryRush                0.0465858  0.0175427   2.656  0.00792 ** 
+factor(down)2                      -0.0203356  0.0083266  -2.442  0.01460 *  
+factor(down)3                      -0.0951926  0.0088731 -10.728  < 2e-16 ***
+factor(down)4                       0.0622213  0.0208093   2.990  0.00279 ** 
+distance                           -0.0146038  0.0009568 -15.264  < 2e-16 ***
+yards_to_goal                       0.0028676  0.0001544  18.573  < 2e-16 ***
+score_diff                          0.0053783  0.0001589  33.839  < 2e-16 ***
+play_type_binaryRush:factor(down)2 -0.0049257  0.0115411  -0.427  0.66953    
+play_type_binaryRush:factor(down)3  0.1798364  0.0140606  12.790  < 2e-16 ***
+play_type_binaryRush:factor(down)4  0.6745678  0.0307424  21.943  < 2e-16 ***
+play_type_binaryRush:distance      -0.0039699  0.0013991  -2.837  0.00455 ** 
+play_type_binaryRush:yards_to_goal -0.0017904  0.0002081  -8.602  < 2e-16 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+Residual standard error: 1.522 on 400411 degrees of freedom
+Multiple R-squared:  0.009326,	Adjusted R-squared:  0.009297 
+F-statistic: 314.1 on 12 and 400411 DF,  p-value: < 2.2e-16
+
