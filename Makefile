@@ -10,6 +10,7 @@ clean:
 	rm -f \
 	EPA_distribution.png \
 	mean_EPA_by_down_play.png \
+	mean_EPA_by_down_play_violin.png \
 	EPA_by_field_position.png \
 	EPA_by_first_down_distance.png \
 	train_data.csv \
@@ -83,6 +84,7 @@ model_performance_comparison.png model_predictive_performance.png: test_data.csv
 	Rscript comparison.R
 	
 report.pdf: report.qmd EPA_distribution.png mean_EPA_by_down_play.png EPA_by_field_position.png EPA_by_first_down_distance.png model_performance_comparison.png model_predictive_performance.png mean_EPA_by_down_play_violin.png
+	quarto install tinytex
 	quarto render report.qmd --to pdf
 	
 	

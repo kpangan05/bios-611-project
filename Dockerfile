@@ -1,5 +1,6 @@
 FROM rocker/rstudio
 
-RUN apt update && apt install -y unminimize \ && rm -rf /var/lib/apt/lists/*
+RUN R -e "install.packages(c('caret', 'cfbfastR', 'glmnet', 'mgcv', 'pROC', 'randomForest', 'ranger', 'tidyverse', 'xgboost'))"
 
-RUN yes | unminimize
+RUN apt update -y && apt install -y xz-utils
+RUN quarto install tinytex
