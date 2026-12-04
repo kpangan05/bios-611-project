@@ -76,6 +76,37 @@ ggplot(
 
 ggsave("mean_EPA_by_down_play.png")
 
+ggplot(
+  pbp_analysis,
+  aes(
+    x = factor(down),
+    y = EPA,
+    fill = play_type_binary
+  )
+) +
+  geom_violin(
+    position = position_dodge(width = 0.9),
+    alpha = 0.7,
+    trim = TRUE
+  ) +
+  stat_summary(
+    fun = median,
+    geom = "point",
+    shape = 23,
+    size = 2,
+    color = "black",
+    position = position_dodge(width = 0.9)
+  ) +
+  labs(
+    title = "EPA Distribution by Down and Play Type",
+    x = "Down",
+    y = "EPA",
+    fill = "Play Type"
+  ) +
+  theme_minimal()
+
+ggsave("mean_EPA_by_down_play_violin.png")
+
 # 9. Examine EPA by field position
 ggplot(
   pbp_analysis,
@@ -86,6 +117,7 @@ ggplot(
   )
 ) +
   geom_smooth(method = "loess", se = FALSE) +
+  scale_x_reverse(limits = c(100, 0)) +
   coord_cartesian(ylim = c(-1, 1)) +
   labs(
     title = "EPA by Field Position",
