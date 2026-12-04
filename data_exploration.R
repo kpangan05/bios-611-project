@@ -116,7 +116,11 @@ ggplot(
     color = play_type_binary
   )
 ) +
-  geom_smooth(method = "loess", se = FALSE) +
+  geom_smooth(
+    method = "gam",
+    formula = y ~ s(x, bs = "cs"),
+    se = FALSE
+  ) +
   scale_x_reverse(limits = c(100, 0)) +
   coord_cartesian(ylim = c(-1, 1)) +
   labs(
@@ -138,7 +142,11 @@ ggplot(
     color = play_type_binary
   )
 ) +
-  geom_smooth(method = "loess", se = FALSE) +
+  geom_smooth(
+    method = "gam",
+    formula = y ~ s(x, bs = "cs"),
+    se = FALSE
+  ) +
   coord_cartesian(xlim = c(0, 20), ylim = c(-0.5, 0.5)) +
   labs(
     title = "EPA by Distance to First Down",
